@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Gateway Monitor & Event History (T10 & N06)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0b1329; color: #e2e8f0; }
+    #app-layout { display: flex; width: 100vw; height: 100vh; }
+    #sidebar { width: 480px; min-width: 420px; background: #1e293b; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; border-right: 1px solid #334155; z-index: 1000; }
+    #map-container { flex: 1; height: 100%; position: relative; }
+    #map { width: 100%; height: 100%; background: #e5e7eb; }
+    h2 { margin: 0; font-size: 16px; color: #38bdf8; }
+    .badge { padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+    .badge-info { background: #0284c7; color: white; }
+    .badge-warn { background: #f59e0b; color: black; }
+    .badge-crit { background: #ef4444; color: white; }
+    .card { background: #0f172a; border-radius: 8px; padding: 12px; border: 1px solid #334155; }
+    .card-title { font-weight: bold; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-top: 6px; }
+    .val-box { background: #1e293b; padding: 7px 9px; border-radius: 6px; }
+    .val-lbl { font-size: 10px; color: #94a3b8; text-transform: uppercase; }
+    .val-num { font-size: 14px; font-weight: bold; margin-top: 2px; }
+    .event-item { padding: 8px; border-bottom: 1px solid #334155; font-size: 12px; }
+    .event-item:hover { background: #1e293b; }
+    button { background: #0284c7; border: none; color: white; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; }
+    button:hover { background: #0369a1; }
+    .ota-section { border-left: 4px solid #f59e0b; }
+    .btn-mock { background: #334155; color: #cbd5e1; font-size: 11px; padding: 4px 8px; border: 1px solid #475569; }
+    .btn-mock:hover { background: #475569; color: white; }
+    .notification-toast { position: fixed; right: 20px; bottom: 20px; z-index: 3000; width: min(360px, calc(100vw - 40px)); padding: 12px 16px; border: 1px solid #38bdf8; border-radius: 8px; background: #1e293b; color: #e2e8f0; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+    .notification-toast strong { display: block; margin-bottom: 4px; color: #38bdf8; }
+    .map-recenter-control { padding: 8px 10px; border: 1px solid #475569; border-radius: 6px; background: #0f172a; color: #e2e8f0; font-weight: bold; cursor: pointer; }
+    .map-recenter-control:hover { background: #1e293b; }
+  </style>
+</head>
+<body>
+  <div id="app-layout">
+    <div id="sidebar">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h2>🛰️ IoT Gateway Local (T10 & N06)</h2>
+        <span class="badge badge-info" id="source-badge">ONLINE</span>
+      </div>
+
+      <!-- Khung 0: CONNECTION -->
+      <div class="card" style="border-left: 3px solid #38bdf8;">
+        <div class="card-title" style="color: #38bdf8;">
+          <span>📡 KHUNG 0: CONNECTION</span>
+          <span class="badge badge-info" id="conn-type">BT 4 Legacy</span>
+        </div>
+        <div class="grid">
+          <div class="val-box"><div class="val-lbl">SIGNAL (RSSI)</div><div class="val-num" id="rssi" style="color:#10b981;">-68 dBm</div></div>
+          <div class="val-box"><div class="val-lbl">MAC ADDRESS</div><div class="val-num" id="mac" style="font-size:12px;">68:B6:B3:3C:D0:A2</div></div>
+        </div>
+        <div class="grid-3" style="margin-top:6px;">
+          <div class="val-box"><div class="val-lbl">FIRST SEEN</div><div class="val-num" id="first-seen" style="font-size:12px;">--:--:--</div></div>
+          <div class="val-box"><div class="val-lbl">LAST SEEN</div><div class="val-num" id="last-seen" style="font-size:12px;">--:--:--</div></div>
+          <div class="val-box"><div class="val-lbl">MESSAGES</div><div class="val-num" id="msg-cnt" style="color:#38bdf8;">0</div></div>
+        </div>
+      </div>
+
+      <!-- Khung 1: AIRCRAFT -->
+      <div class="card" style="border-left: 3px solid #10b981;">
+        <div class="card-title" style="color: #10b981;">
+          <span>🛸 KHUNG 1: AIRCRAFT (ASTM F3411)</span>
+          <span class="badge" style="background:#047857; color:white;" id="fw-ver">N/A</span>
+        </div>
+        <div class="grid">
+          <div class="val-box"><div class="val-lbl">SERIAL NUMBER (UAV_ID)</div><div class="val-num" id="uav-id" style="color:#e2e8f0; font-size:13px;">LAB-ESP32-0001</div></div>
+          <div class="val-box"><div class="val-lbl">OPERATION DESC (SELF_ID)</div><div class="val-num" id="self-id" style="color:#38bdf8; font-size:13px;">MY DRONE V1.2</div></div>
+        </div>
+        <div class="val-box" style="margin-top:6px;">
+          <div class="val-lbl">AIRCRAFT TYPE</div>
+          <div class="val-num" id="ua-type" style="color:#a7f3d0; font-size:12px;">Helicopter or Multirotor</div>
+        </div>
+      </div>
+
+      <!-- Khung 2: LOCATION (Real-Time) -->
+      <div class="card" style="border-left: 3px solid #f59e0b;">
+        <div class="card-title" style="color: #f59e0b;">
+          <span>📍 KHUNG 2: LOCATION & TRACK</span>
+          <button class="btn-mock" onclick="simulateGpsMove()" title="Test di chuyển giả lập toạ độ">🚶 Test GPS</button>
+        </div>
+        <div class="grid">
+          <div class="val-box"><div class="val-lbl">VĨ ĐỘ (LATITUDE)</div><div class="val-num" id="lat">10.772500</div></div>
+          <div class="val-box"><div class="val-lbl">KINH ĐỘ (LONGITUDE)</div><div class="val-num" id="lon">106.657800</div></div>
+        </div>
+        <div class="grid-3" style="margin-top:6px;">
+          <div class="val-box"><div class="val-lbl">DISTANCE FROM ME</div><div class="val-num" id="dist-me" style="color:#f59e0b;">0.0 m</div></div>
+          <div class="val-box"><div class="val-lbl">HEADING TRACK</div><div class="val-num" id="heading" style="color:#38bdf8;">0° (Bắc)</div></div>
+          <div class="val-box"><div class="val-lbl">VẬN TỐC (SPEED)</div><div class="val-num" id="spd">0 kn</div></div>
+        </div>
+        <div class="grid-3" style="margin-top:6px;">
+          <div class="val-box"><div class="val-lbl">ALTITUDE GEOD</div><div class="val-num" id="alt-geod">15.0 m</div></div>
+          <div class="val-box"><div class="val-lbl">TIME ACCURACY</div><div class="val-num" id="time-acc" style="color:#10b981;">0.1 s</div></div>
+          <div class="val-box"><div class="val-lbl">SỐ VỆ TINH</div><div class="val-num" id="sats" style="color:#f59e0b;">0</div></div>
+        </div>
+        <div class="val-box" style="margin-top:6px;">
+          <div class="val-lbl">ĐỘ CAO (MSL / AGL)</div>
+          <div class="val-num" id="alt" style="font-size:13px;">15.0 m / 0.0 m</div>
+        </div>
+      </div>
+
+      <!-- Khung 3: OPERATOR -->
+      <div class="card" style="border-left: 3px solid #8b5cf6;">
+        <div class="card-title" style="color: #a78bfa;">
+          <span>👤 KHUNG 3: OPERATOR (HOME STATION)</span>
+          <span class="badge" style="background:#5b21b6; color:white;">HCMUT LAB</span>
+        </div>
+        <div class="grid">
+          <div class="val-box"><div class="val-lbl">OPERATOR ID</div><div class="val-num" id="op-id" style="color:#c4b5fd; font-size:13px;">LAB-OPERATOR-01</div></div>
+          <div class="val-box"><div class="val-lbl">DISTANCE FROM ME</div><div class="val-num" id="op-dist" style="color:#10b981;">0.0 m</div></div>
+        </div>
+        <div class="grid" style="margin-top:6px;">
+          <div class="val-box"><div class="val-lbl">LOCATION (LAT, LON)</div><div class="val-num" id="op-loc" style="font-size:12px;">10.772500, 106.657800</div></div>
+          <div class="val-box"><div class="val-lbl">ALTITUDE GEODETIC</div><div class="val-num" id="op-alt" style="font-size:12px;">15.0 m</div></div>
+        </div>
+        <button id="btn-update-home" onclick="updateHome()" style="width:100%; margin-top:8px; background:#7c3aed; padding:8px; font-size:12px;">Cập nhật Home theo GPS hiện tại của drone</button>
+        <div id="home-update-status" style="font-size:11px; margin-top:6px; color:#c4b5fd;" aria-live="polite"></div>
+      </div>
+
+      <!-- OTA Trigger Card (T14) -->
+      <div class="card ota-section">
+        <div style="font-weight: bold; margin-bottom: 8px; color: #f59e0b; font-size: 12px;">⚡ Cập nhật Firmware OTA từ xa (T14)</div>
+        <input type="text" id="fw_url" placeholder="Nhập URL firmware .bin (để trống sẽ nạp từ Gateway)" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #475569; background: #1e293b; color: white; font-size: 12px; margin-bottom: 8px; box-sizing: border-box;">
+        <button onclick="triggerOTA()" style="width: 100%; background: #0284c7; color: white; padding: 9px; border-radius: 6px; border: none; font-weight: bold; cursor: pointer;">Nạp Firmware Mới</button>
+        <div id="ota-res" style="font-size: 12px; margin-top: 8px; color: #38bdf8; font-weight: bold;">Sẵn sàng</div>
+      </div>
+
+      <!-- Time Series Chart Card (Độ cao Real-time giống CoreIOT) -->
+      <div class="card" style="border-left: 3px solid #06b6d4;">
+        <div class="card-title" style="color: #06b6d4;">
+          <div>
+            <span>Time series chart</span>
+            <div style="font-size: 10px; color: #94a3b8; font-weight: normal; text-transform: none; margin-top: 1px;">Realtime - last 1 minute</div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 10px; color: #94a3b8; font-weight: normal;">Avg</div>
+            <span style="font-size: 14px; color: #38bdf8; font-weight: bold;" id="chart-avg-alt">-- m</span>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; font-size: 11px; color: #cbd5e1; margin-bottom: 4px;">
+          <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#38bdf8;"></span>
+          <span>Độ cao (m)</span>
+        </div>
+        <div style="height: 170px; position: relative; width: 100%;">
+          <canvas id="altitudeChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Event Detection Card (N06 & T13) -->
+      <div class="card" style="flex: 1; display: flex; flex-direction: column;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <span style="font-weight: bold; color: #94a3b8; font-size: 12px;">🚨 SỰ KIỆN & CẢNH BÁO T13 (N06)</span>
+          <div style="display: flex; gap: 4px;">
+            <button id="btn-refresh" onclick="loadEvents(true)" style="padding: 3px 8px; font-size: 10px; background:#0284c7;">🔄 Làm mới</button>
+            <button onclick="clearEventsHistory()" style="padding: 3px 8px; font-size: 10px; background:#475569;" title="Xoá lịch sử sự kiện cũ để test">🗑️ Xoá</button>
+          </div>
+        </div>
+        <div style="display: flex; gap: 4px; margin-bottom: 8px;">
+          <button class="btn-mock" onclick="triggerT13RateTest()" style="flex:1; font-size:10px; padding:4px;" title="Bắn liên tục 12 gói/giây">⚠️ Test Quá tải tần số</button>
+          <button class="btn-mock" onclick="triggerT13MemoryTest()" style="flex:1; font-size:10px; padding:4px;" title="Mô phỏng RAM < 25KB, Flash < 16KB">💾 Test Tràn bộ nhớ</button>
+        </div>
+        <div id="events-list" style="overflow-y: auto; max-height: 200px;">
+          <div style="font-size:12px; color:#64748b; padding:8px;">Chưa có sự kiện nào. Đang chờ dữ liệu GPS...</div>
+        </div>
+      </div>
+    </div>
+
+    <div id="map-container">
+      <div id="map"></div>
+    </div>
+  </div>
+
+  <script>
+    // Khoi tao ban do Leaflet voi Tile Server chuan CARTO Dark/OSM de tranh loi render trang
+    const map = L.map('map', {
+      zoomControl: true,
+      minZoom: 3,
+      maxZoom: 19
+    }).setView([10.7725, 106.6578], 16);
+
+    const recenterControl = L.control({position: 'topright'});
+    recenterControl.onAdd = function() {
+      const button = L.DomUtil.create('button', 'map-recenter-control');
+      button.type = 'button';
+      button.textContent = '⌖ Về vị trí mình';
+      button.title = 'Đưa bản đồ về vị trí Operator';
+      button.setAttribute('aria-label', 'Đưa bản đồ về vị trí Operator');
+      L.DomEvent.disableClickPropagation(button);
+      L.DomEvent.on(button, 'click', recenterToOperator);
+      return button;
+    };
+    recenterControl.addTo(map);
+
+    // Dung Tile Server Esri World Street Map & OpenStreetMap chuan - 100% Free khong bao gio can API Key
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Tiles &copy; Esri',
+      maxZoom: 19
+    }).addTo(map);
+
+    // Buoc ban do render lai dung kich thuoc sau khi load CSS
+    setTimeout(() => { map.invalidateSize(); }, 400);
+    window.addEventListener('resize', () => { map.invalidateSize(); });
+
+    let droneMarker = L.marker([10.7725, 106.6578]).addTo(map).bindPopup("<b>ESP32 Remote ID Tracker</b><br>Toạ độ mặc định HCMUT");
+    let operatorMarker = L.marker([10.7725, 106.6578], {
+      icon: L.divIcon({
+        className: 'operator-icon',
+        html: '<div style="background:#8b5cf6; border:2px solid #fff; border-radius:50%; width:16px; height:16px; box-shadow:0 0 8px #8b5cf6;"></div>',
+        iconSize: [16, 16],
+        iconAnchor: [8, 8]
+      })
+    }).addTo(map).bindPopup("<b>Operator / Home Station</b><br>Điểm cất cánh & người điều khiển");
+    let trackLine = L.polyline([], {color: '#0284c7', weight: 5, opacity: 0.8}).addTo(map);
+    let geofenceCircle = null;
+
+    function recenterToOperator() {
+      const position = operatorMarker.getLatLng();
+      map.flyTo(position, Math.max(map.getZoom(), 16), {duration: 0.6});
+      operatorMarker.openPopup();
+    }
+
+    function getHeadingText(deg) {
+      if (deg === undefined || deg === null) return "--";
+      const directions = ["Bắc", "Đông Bắc", "Đông", "Đông Nam", "Nam", "Tây Nam", "Tây", "Tây Bắc"];
+      const index = Math.round(((deg % 360) / 45)) % 8;
+      return `${deg}° (${directions[index]})`;
+    }
+
+    function fetchStatus() {
+      fetch('/api/live_status')
+        .then(r => r.json())
+        .then(d => {
+          if (!d) return;
+          if (d.source) {
+            const sourceBadge = document.getElementById('source-badge');
+            sourceBadge.innerText = d.source.toUpperCase() + ' RX';
+          }
+
+          // Khung 0: Connection
+          if (d.conn_type) document.getElementById('conn-type').innerText = d.conn_type;
+          if (d.rssi !== undefined) document.getElementById('rssi').innerText = d.rssi + ' dBm';
+          if (d.mac) document.getElementById('mac').innerText = d.mac;
+          if (d.first_seen) document.getElementById('first-seen').innerText = d.first_seen;
+          if (d.last_seen) document.getElementById('last-seen').innerText = d.last_seen;
+          if (d.msg_count !== undefined) document.getElementById('msg-cnt').innerText = d.msg_count;
+
+          // Khung 1: Aircraft
+          if (d.uav_id) document.getElementById('uav-id').innerText = d.uav_id;
+          if (d.self_id) document.getElementById('self-id').innerText = d.self_id;
+          if (d.ua_type) document.getElementById('ua-type').innerText = d.ua_type;
+          if (d.version) document.getElementById('fw-ver').innerText = 'v' + d.version;
+          else if (d.source === 'ble') document.getElementById('fw-ver').innerText = 'N/A (BLE)';
+
+          // Khung 2: Location
+          if (Number.isFinite(d.latitude)) document.getElementById('lat').innerText = d.latitude.toFixed(6);
+          if (Number.isFinite(d.longitude)) document.getElementById('lon').innerText = d.longitude.toFixed(6);
+          const altMsl = Number.isFinite(d.altitude_msl) ? d.altitude_msl.toFixed(1) : "N/A";
+          const altAgl = Number.isFinite(d.altitude_agl) ? d.altitude_agl.toFixed(1) : "N/A";
+          document.getElementById('alt').innerText = `${altMsl} m / ${altAgl} m`;
+          const altGeod = Number.isFinite(d.altitude_geod) ? d.altitude_geod : d.altitude_msl;
+          document.getElementById('alt-geod').innerText = Number.isFinite(altGeod) ? altGeod.toFixed(1) + ' m' : 'N/A';
+          document.getElementById('time-acc').innerText = d.time_accuracy || "0.1 s";
+          document.getElementById('sats').innerText = d.satellites !== undefined ? d.satellites : 0;
+          document.getElementById('spd').innerText = (d.speed_kn !== undefined ? d.speed_kn : 0) + ' kn';
+          
+          const distMe = (d.distance_from_me !== undefined) ? d.distance_from_me : 0.0;
+          document.getElementById('dist-me').innerText = distMe.toFixed(1) + ' m';
+          document.getElementById('heading').innerText = getHeadingText(d.heading || 0);
+
+          // Cap nhat bieu do Time Series do cao (Chart.js)
+          updateAltitudeChart(d.altitude_msl, d.altitude_agl);
+
+          // Khung 3: Operator
+          if (d.operator_id) document.getElementById('op-id').innerText = d.operator_id;
+          document.getElementById('op-dist').innerText = distMe.toFixed(1) + ' m';
+          const opLat = Number.isFinite(d.operator_lat) ? d.operator_lat.toFixed(6) : "N/A";
+          const opLon = Number.isFinite(d.operator_lon) ? d.operator_lon.toFixed(6) : "N/A";
+          document.getElementById('op-loc').innerText = `${opLat}, ${opLon}`;
+          document.getElementById('op-alt').innerText = Number.isFinite(d.operator_alt_geo)
+            ? d.operator_alt_geo.toFixed(1) + " m"
+            : "N/A (not in BLE)";
+
+          // Cap nhat vi tri Map
+          const pos = [d.latitude || 10.7725, d.longitude || 106.6578];
+          droneMarker.setLatLng(pos);
+          trackLine.addLatLng(pos);
+          
+          const opPos = [d.operator_lat || 10.7725, d.operator_lon || 106.6578];
+          operatorMarker.setLatLng(opPos);
+
+          // Ve vung Geofence 150m quanh Operator
+          if (!geofenceCircle) {
+            geofenceCircle = L.circle(opPos, {radius: 150, color: '#f59e0b', fillColor: '#f59e0b', fillOpacity: 0.12}).addTo(map);
+          } else {
+            geofenceCircle.setLatLng(opPos);
+          }
+        })
+        .catch(e => console.error(e));
+    }
+    setInterval(fetchStatus, 1500);
+    fetchStatus();
+
+    // Khoi tao Time Series Chart cho do cao giong 100% CoreIOT ThingsBoard
+    const ctx = document.getElementById('altitudeChart').getContext('2d');
+    const altitudeChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: 'Độ cao (m)',
+            borderColor: '#0284c7',
+            backgroundColor: 'rgba(2, 132, 199, 0.08)',
+            borderWidth: 2,
+            pointRadius: 0, // An cham tron de duong ve muot ma nhu CoreIOT
+            pointHoverRadius: 4,
+            tension: 0.2,
+            fill: true,
+            data: []
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false, // Tat animation de do thi chay real-time muot ma
+        scales: {
+          x: {
+            grid: { color: 'rgba(51, 65, 85, 0.6)' },
+            ticks: { color: '#94a3b8', font: { size: 9 }, maxTicksLimit: 5 }
+          },
+          y: {
+            grid: { color: 'rgba(51, 65, 85, 0.6)' },
+            ticks: {
+              color: '#94a3b8',
+              font: { size: 10 },
+              stepSize: 1, // Buoc nhay nguyen (123, 124, 125, 126...) giong CoreIOT
+              callback: function(value) { return Number.isInteger(value) ? value : ''; }
+            }
+          }
+        },
+        plugins: {
+          legend: { display: false }, // Da co header phia tren giong CoreIOT
+          tooltip: {
+            mode: 'index',
+            intersect: false,
+            callbacks: {
+              label: function(context) {
+                return Number.isFinite(context.parsed.y)
+                  ? ` Độ cao: ${context.parsed.y.toFixed(1)} m`
+                  : ' Độ cao: N/A';
+              }
+            }
+          }
+        }
+      }
+    });
+
+    function updateAltitudeChart(msl, agl) {
+      const now = new Date().toLocaleTimeString();
+      
+      altitudeChart.data.labels.push(now);
+      altitudeChart.data.datasets[0].data.push(Number.isFinite(msl) ? msl : null);
+
+      // Cua so thoi gian dai 1 phut (60 giay): 
+      // Voi chu ky polling 1.5s/lan => luu khoang 45 mau
+      if (altitudeChart.data.labels.length > 45) {
+        altitudeChart.data.labels.shift();
+        altitudeChart.data.datasets[0].data.shift();
+      }
+
+      // Tu dong co gian truc tung (Y-axis auto scale dynamic) quanh gia tri hien tai
+      const dataArr = altitudeChart.data.datasets[0].data.filter(Number.isFinite);
+      if (dataArr.length > 0) {
+        const minVal = Math.min(...dataArr);
+        const maxVal = Math.max(...dataArr);
+        const sumVal = dataArr.reduce((a, b) => a + b, 0);
+        const avgVal = (sumVal / dataArr.length).toFixed(1);
+        
+        // Hien thi Avg len goc phai giong CoreIOT
+        document.getElementById('chart-avg-alt').innerText = `${avgVal} m`;
+
+        // Co gian truc tung: lay min lam tron xuong 1m, max lam tron len 1m
+        const yMin = Math.floor(minVal) - 1;
+        const yMax = Math.ceil(maxVal) + 1;
+        altitudeChart.options.scales.y.min = (yMax - yMin < 4) ? (yMin - 1) : yMin;
+        altitudeChart.options.scales.y.max = (yMax - yMin < 4) ? (yMax + 1) : yMax;
+      }
+
+      altitudeChart.update();
+    }
+
+    function loadEvents(isManual = false) {
+      const container = document.getElementById('events-list');
+      const btn = document.getElementById('btn-refresh');
+      if (isManual && btn) {
+        btn.innerText = "⏳ Đang tải...";
+      }
+
+      fetch('/api/events?t=' + Date.now())
+        .then(r => r.json())
+        .then(events => {
+          if (isManual && btn) {
+            btn.innerText = "🔄 Làm mới";
+          }
+          if (!events || events.length === 0) {
+            container.innerHTML = '<div style="font-size:12px; color:#64748b; padding:8px;">Chưa có sự kiện nào. Đang chờ dữ liệu GPS...</div>';
+            return;
+          }
+          let html = '';
+          events.forEach(e => {
+            const timeStr = new Date(e.timestamp * 1000).toLocaleTimeString();
+            let bClass = e.severity === 'CRITICAL' ? 'badge-crit' : (e.severity === 'WARNING' ? 'badge-warn' : 'badge-info');
+            const deliveryBadge = e.delivery_status === 'pending'
+              ? '<span class="badge" style="background:#92400e;color:white;">Đang chờ CoreIOT</span>'
+              : '';
+            html += `
+              <div class="event-item">
+                <span class="badge ${bClass}">${e.severity}</span>
+                <strong style="color:#e2e8f0;">${e.event_type}</strong> <span style="color:#64748b;">[${timeStr}]</span> ${deliveryBadge}
+                <div style="color:#cbd5e1; margin-top:3px;">${e.description}</div>
+              </div>
+            `;
+          });
+          container.innerHTML = html;
+        })
+        .catch(e => {
+          console.error(e);
+          if (isManual && btn) btn.innerText = "🔄 Làm mới";
+          container.innerHTML = '<div style="font-size:12px; color:#ef4444; padding:8px;">Lỗi tải sự kiện!</div>';
+        });
+    }
+
+    function clearEventsHistory() {
+      if (!confirm("Bạn có chắc muốn xoá sạch lịch sử sự kiện cũ trong database không?")) return;
+      fetch('/api/clear_events', {method: 'POST'})
+        .then(r => r.json())
+        .then(() => {
+          loadEvents(true);
+        });
+    }
+    setInterval(loadEvents, 3000);
+    loadEvents();
+
+    function updateHome() {
+     const button = document.getElementById('btn-update-home');
+     const status = document.getElementById('home-update-status');
+     button.disabled = true;
+     status.style.color = "#c4b5fd";
+     status.innerText = "Đang lấy GPS hiện tại của drone...";
+
+     fetch('/api/update_home', {method: 'POST'})
+       .then(res => res.json().then(data => {
+         if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+         return data;
+       }))
+       .then(data => {
+         status.style.color = "#10b981";
+         status.innerText = `${data.message} (${data.operator_lat.toFixed(6)}, ${data.operator_lon.toFixed(6)})`;
+       })
+       .catch(err => {
+         status.style.color = "#f87171";
+         status.innerText = `Lỗi cập nhật Home: ${err.message}`;
+       })
+       .then(() => {
+         button.disabled = false;
+       });
+    }
+
+    let otaPollInterval = null;
+    function triggerOTA() {
+      const customUrl = document.getElementById('fw_url').value.trim();
+      const statusEl = document.getElementById('ota-res');
+      statusEl.innerText = "Đang gửi lệnh OTA tới ESP32...";
+      statusEl.style.color = "#38bdf8";
+
+      fetch('/api/trigger_ota', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({url: customUrl})
+      })
+      .then(r => r.json())
+      .then(res => {
+        statusEl.innerText = res.message;
+        statusEl.style.color = "#f59e0b";
+        
+        // Bat dau theo doi tien trinh OTA real-time tu ESP32
+        if (otaPollInterval) clearInterval(otaPollInterval);
+        otaPollInterval = setInterval(() => {
+          fetch('/api/live_status')
+            .then(r => r.json())
+            .then(st => {
+              if (st.ota_msg && st.ota_msg !== "READY" && st.ota_msg !== "IDLE") {
+                statusEl.innerText = `Tiến trình: ${st.ota_msg} (${st.ota_pct || 0}%)`;
+                if (st.ota_msg.includes("SUCCESS") || st.ota_msg.includes("REBOOTING")) {
+                  statusEl.innerText = "✅ Nạp OTA thành công! Thiết bị đang khởi động lại...";
+                  statusEl.style.color = "#10b981";
+                  clearInterval(otaPollInterval);
+                  setTimeout(loadEvents, 2000);
+                } else if (st.ota_msg.includes("FAIL") || st.ota_msg.includes("ERR")) {
+                  statusEl.innerText = `❌ Lỗi: ${st.ota_msg}`;
+                  statusEl.style.color = "#ef4444";
+                  clearInterval(otaPollInterval);
+                }
+              }
+            });
+        }, 1000);
+      })
+      .catch(e => {
+        statusEl.innerText = "Lỗi kết nối tới Gateway!";
+        statusEl.style.color = "#ef4444";
+      });
+    }
+
+    function requestTestNotificationPermission() {
+      if (!("Notification" in window)) return Promise.resolve(false);
+      if (Notification.permission === "granted") return Promise.resolve(true);
+      if (Notification.permission === "denied") return Promise.resolve(false);
+      return Notification.requestPermission()
+        .then(permission => permission === "granted")
+        .catch(error => {
+          console.warn("Không xin được quyền notification:", error);
+          return false;
+        });
+    }
+
+    function showTestNotification(title, message, permissionPromise) {
+      permissionPromise.then(granted => {
+        if (granted) {
+          try {
+            const notification = new Notification(title, {body: message});
+            notification.onclick = () => window.focus();
+            return;
+          } catch (error) {
+            console.warn("Không hiện được browser notification:", error);
+          }
+        }
+
+        const toast = document.createElement('div');
+        toast.className = 'notification-toast';
+        toast.setAttribute('role', 'status');
+        const heading = document.createElement('strong');
+        heading.textContent = title;
+        const content = document.createElement('span');
+        content.textContent = message;
+        toast.append(heading, content);
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 6000);
+      });
+    }
+
+    function triggerT13Test(endpoint, title) {
+      const permissionPromise = requestTestNotificationPermission();
+      fetch(endpoint, {method: 'POST'})
+        .then(response => response.json().then(result => {
+          if (!response.ok) throw new Error(result.message || `HTTP ${response.status}`);
+          return result;
+        }))
+        .then(result => {
+          const notifications = result.notifications || [];
+          if (notifications.length) {
+            notifications.forEach(notification => {
+              const deliveryMessage = notification.delivery_status === 'pending'
+                ? 'Đã lưu tại Gateway, đang chờ gửi tới CoreIOT.'
+                : '';
+              showTestNotification(
+                `${title}: ${notification.event_type} (${notification.severity})`,
+                [notification.description, deliveryMessage].filter(Boolean).join(' '),
+                permissionPromise
+              );
+            });
+          } else {
+            showTestNotification(title, result.message, permissionPromise);
+          }
+          setTimeout(loadEvents, 300);
+        })
+        .catch(error => {
+          showTestNotification('Test T13 thất bại', error.message, permissionPromise);
+        });
+    }
+
+    // Test nhanh T13: Qua tai tan so du lieu (Góc độ 1: Rate Overload)
+    function triggerT13RateTest() {
+      triggerT13Test('/api/test_t13_rate_overload', 'Test quá tải tần số');
+    }
+
+    // Test nhanh T13: Tran bo nho RAM / Flash (Góc độ 2: Memory/Buffer Overload)
+    function triggerT13MemoryTest() {
+      triggerT13Test('/api/test_t13_memory_overload', 'Test tràn bộ nhớ');
+    }
+
+    // Mockup demo nhanh: gia lap ESP32 di chuyen de thay ro ban do & geofence
+    let mockOffset = 0.0002;
+    function simulateGpsMove() {
+      fetch('/api/mock_move', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({offset: mockOffset})
+      }).then(() => {
+        mockOffset += 0.0003;
+        fetchStatus();
+        loadEvents();
+      });
+    }
+  </script>
+</body>
+</html>

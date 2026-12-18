@@ -1,0 +1,4 @@
+{
+  "event_cooldown_seconds": 60,
+  "data_rate_threshold_per_second": 10
+}

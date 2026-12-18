@@ -1,0 +1,4 @@
+# rid_tx boot fw=0.6.0 reset_reason=1
+# identity uav=LAB-ESP32-0001 operator=LAB-OPERATOR-01 self_id=LAB SIMULATION
+# gps uart rx=GPIO6 tx=GPIO7 baud=115200 8N1, cho fix...
+# first_tx ms=1082
