@@ -19,12 +19,12 @@ static void test_operator_id_bytes_keep_hyphens(void) {
 
   const uint8_t *raw = (const uint8_t *) &enc;
   CHECK(raw[0] == ((ODID_MESSAGETYPE_OPERATOR_ID << 4) | ODID_PROTOCOL_VERSION));
-  CHECK(memcmp(raw + 2, "LAB-OPERATOR-01", 15) == 0);
+  CHECK(memcmp(raw + 2, OPERATOR_ID, strlen(OPERATOR_ID)) == 0);
   for (int i = 2 + 15; i < 2 + 20; i++) CHECK(raw[i] == 0);
 
   memset(&out, 0, sizeof out);
   CHECK(decodeOperatorIDMessage(&out, &enc) == ODID_SUCCESS);
-  CHECK_STR(out.OperatorId, "LAB-OPERATOR-01");
+  CHECK_STR(out.OperatorId, OPERATOR_ID);
 }
 
 void run_operator_id_tests(void) {
