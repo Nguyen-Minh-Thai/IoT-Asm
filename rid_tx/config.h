@@ -1,12 +1,12 @@
 // config.h - hang so cau hinh cua firmware rid_tx
 #pragma once
 
-#define FW_VERSION "1.1.12"
+#define FW_VERSION "1.1.13"
 
 // --- Dinh danh Remote ID (ASTM F3411) ---
-#define UAV_ID "LAB-ESP32-0003"
-#define OPERATOR_ID "LAB-OPERATOR-09"
-#define SELF_ID_TEXT "MY DRONE V2.0"
+#define UAV_ID "LAB-ESP32-0004"
+#define OPERATOR_ID "LAB-OPERATOR-10"
+#define SELF_ID_TEXT "MY DRONE V3.0"
 
 // --- Nhip va thoi gian ---
 #define DATA_PERIOD_MS 1000   // chu ky cap nhat du lieu va in log (ms)
@@ -28,7 +28,9 @@
 #define GPS_MIN_SPEED_KN 1      // duoi muc nay giu huong cu (kn)
 
 // --- Log trong flash (LittleFS), doc lai bang lenh d ---
+#ifndef FLASH_LOG_ENABLE
 #define FLASH_LOG_ENABLE 0 // Tam tat ghi log vao flash de kiem tra crash LittleFS
+#endif
 #define FLASH_LOG_MIN_FREE                                                     \
   16384 // con trong it hon muc nay thi ngung ghi (byte)
 #define FLASH_LOG_CHECK_LINES                                                  \
@@ -38,8 +40,8 @@
 
 // --- WiFi Configuration (STA Mode) ---
 #define WIFI_ENABLE 1
-#define WIFI_SSID "P316"       // TODO: Thay bang ten WiFi/Hotspot cua ban
-#define WIFI_PASSWORD "Hau1234@"   // TODO: Thay bang mat khau WiFi
+#define WIFI_SSID "Aaa"       // TODO: Thay bang ten WiFi/Hotspot cua ban
+#define WIFI_PASSWORD "nothing13"   // TODO: Thay bang mat khau WiFi
 #define WIFI_CONNECT_TIMEOUT 15000 // Timeout (ms)
 
 // --- Local Web Server (T7) ---
@@ -48,7 +50,7 @@
 // --- CoreIOT / ThingsBoard MQTT (T8, T11, T13, T14) ---
 #define MQTT_ENABLE 1
 #define MQTT_SERVER                                                            \
-  "192.168.1.6" // Dia chi IP Gateway PC cua ban trong mang WiFi
+  "10.167.199.71" // Dia chi IP Gateway PC cua ban trong mang WiFi
 #define MQTT_PORT 1883
 #define MQTT_DEVICE_TOKEN                                                      \
   "keluea4umrygsk43otm8"           // Access Token tao tren CoreIOT
