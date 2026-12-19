@@ -5,6 +5,15 @@
 #include <LittleFS.h>
 #include <vector>
 
+void ota_begin(void) {}
+void ota_service(void) {}
+bool ota_is_updating(void) { return false; }
+void wifi_begin(void) {}
+void wifi_service(void) {}
+void web_server_begin(void) {}
+void web_server_service(void) {}
+void web_server_update_gps(const UTM_data *) {}
+
 static const uint32_t STEP_MS  = 5;     // khoang cach giua 2 vong loop() (ms)
 static const uint32_t SETUP_MS = BOOT_DELAY_MS;
 // Thoi diem nhip du lieu dau tien
@@ -53,8 +62,11 @@ static void test_setup(void) {
 
   char boot[64];
   snprintf(boot, sizeof boot, "# rid_tx boot fw=%s reset_reason=", FW_VERSION);
+  const std::string identity =
+    std::string("# identity uav=") + UAV_ID + " operator=" + OPERATOR_ID +
+    " self_id=" + SELF_ID_TEXT + "\n";
   CHECK(has(boot));
-  CHECK(has("# identity uav=LAB-ESP32-0001 operator=LAB-OPERATOR-01 self_id=LAB SIMULATION\n"));
+  CHECK(has(identity.c_str()));
   CHECK(has("H,ms,utc,lat,lon,alt_msl,alt_agl,speed_kn,heading,sats,tx,err,heap\r\n"));
   CHECK_STR(squitter.params.UAV_id, UAV_ID);
   CHECK_STR(squitter.params.UAS_operator, OPERATOR_ID);
@@ -69,7 +81,7 @@ static void test_setup(void) {
   CHECK(has("# flash_log file=/s001.csv"));
   const std::string &f = stub_flash.files["/s001.csv"];
   CHECK(f.rfind(boot, 0) == 0);
-  CHECK(f.find("# identity uav=LAB-ESP32-0001") != std::string::npos);
+  CHECK(f.find(identity) != std::string::npos);
   const std::string hdr = "\nH,ms,utc,lat,lon,alt_msl,alt_agl,speed_kn,heading,sats,tx,err,heap\n";
   CHECK(f.size() > hdr.size() && f.compare(f.size() - hdr.size(), hdr.size(), hdr) == 0);
   CHECK(f.find('\r') == std::string::npos);
