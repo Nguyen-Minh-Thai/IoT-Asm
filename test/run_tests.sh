@@ -19,6 +19,7 @@ INC=(-I "$HERE/stubs" -I "$HERE" -I "$FW/rid_tx" -I "$FW/libraries/utm" -I "$FW/
      -I "$DEPS/TinyGPSPlus/src")
 # settimeofday/gettimeofday thay bang ham trong stubs/stubs.cpp
 CXX=(g++ -std=c++17 -Wall -Wextra -Wno-unused-parameter -DARDUINO=10819
+     -DFLASH_LOG_ENABLE=1
      -Dsettimeofday=stub_settimeofday -Dgettimeofday=stub_gettimeofday "${INC[@]}")
 
 # --- Thu vien ---
