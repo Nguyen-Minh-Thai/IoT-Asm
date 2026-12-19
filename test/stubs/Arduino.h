@@ -11,6 +11,8 @@
 #include <sys/time.h>
 #include <string>
 
+using String = std::string;
+
 // MinGW thieu suseconds_t, settimeofday va gmtime_r
 #ifdef _WIN32
 #define STUB_NOEXCEPT
