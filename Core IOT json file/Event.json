@@ -1,0 +1,275 @@
+{
+  "ruleChain": {
+    "name": "gateway event alert v7",
+    "type": "CORE",
+    "firstRuleNodeId": null,
+    "root": false,
+    "debugMode": false,
+    "configuration": null,
+    "additionalInfo": {
+      "description": ""
+    }
+  },
+  "metadata": {
+    "version": 3,
+    "firstNodeIndex": 0,
+    "nodes": [
+      {
+        "type": "org.thingsboard.rule.engine.transform.TbTransformMsgNode",
+        "name": "classify event",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return {msg: msg, metadata: metadata, msgType: msgType};",
+          "tbelScript": "// [severity] - every known event raises its own alarm (alarmType = event name).\n// Alarms are never cleared automatically: clear them manually.\nvar sev = {\n  \"HOME_SET\":               \"MINOR\",\n  \"GPS_FIX_LOST\":           \"WARNING\",\n  \"GPS_FIX_ACQUIRED\":       \"MINOR\",\n  \"GEOFENCE_BREACH\":        \"WARNING\",\n  \"GEOFENCE_RETURN\":        \"INDETERMINATE\",\n  \"HIGH_SPEED_DETECTED\":    \"WARNING\",\n  \"DATA_RATE_OVERLOAD\":     \"CRITICAL\",\n  \"HEAP_MEMORY_OVERLOAD\":   \"CRITICAL\",\n  \"STORAGE_FLASH_OVERLOAD\": \"CRITICAL\",\n  \"OTA_UPDATE_STARTED\":     \"INDETERMINATE\",\n  \"OTA_UPDATE_SUCCESS\":     \"INDETERMINATE\",\n  \"OTA_UPDATE_FAILED\":      \"CRITICAL\"\n};\nvar s = sev[msg.event];\nif (s == null) {\n  metadata.action = \"IGNORE\";\n} else {\n  metadata.severity  = s;\n  metadata.action    = \"RAISE\";\n  metadata.alarmType = msg.event;\n  metadata.event     = msg.event;\n  if (msg.description != null) { metadata.description = msg.description; }\n}\nreturn {msg: msg, metadata: metadata, msgType: msgType};"
+        },
+        "additionalInfo": {
+          "description": "Map event -> severity. alarmType = clean event name",
+          "layoutX": 300,
+          "layoutY": 200
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "action switch",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return ['IGNORE'];",
+          "tbelScript": "if (metadata.action == \"RAISE\") { return [\"RAISE\"]; }\nreturn [\"IGNORE\"];"
+        },
+        "additionalInfo": {
+          "description": "RAISE / IGNORE",
+          "layoutX": 520,
+          "layoutY": 200
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbClearAlarmNode",
+        "name": "Clear previous same-type alarm",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    delete metadata.prevAlarmDetails;\n}\nreturn details;",
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    metadata.remove('prevAlarmDetails');\n}\nreturn details;",
+          "alarmType": "${alarmType}"
+        },
+        "additionalInfo": {
+          "description": "Close the old active alarm of this type so the new one gets its own row",
+          "layoutX": 740,
+          "layoutY": 200
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.filter.TbJsSwitchNode",
+        "name": "severity switch",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "scriptLang": "TBEL",
+          "jsScript": "return ['INDETERMINATE'];",
+          "tbelScript": "return [metadata.severity];"
+        },
+        "additionalInfo": {
+          "description": "CRITICAL / WARNING / INDETERMINATE",
+          "layoutX": 960,
+          "layoutY": 200
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create alarm CRITICAL",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "severity": "CRITICAL",
+          "alarmType": "${alarmType}",
+          "propagate": false,
+          "scriptLang": "TBEL",
+          "relationTypes": [],
+          "dynamicSeverity": false,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    delete metadata.prevAlarmDetails;\n}\nreturn details;",
+          "useMessageAlarmData": false,
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    metadata.remove('prevAlarmDetails');\n}\nreturn details;",
+          "overwriteAlarmDetails": false
+        },
+        "additionalInfo": {
+          "description": "Fixed severity CRITICAL",
+          "layoutX": 1200,
+          "layoutY": 100
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create alarm WARNING",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "severity": "WARNING",
+          "alarmType": "${alarmType}",
+          "propagate": false,
+          "scriptLang": "TBEL",
+          "relationTypes": [],
+          "dynamicSeverity": false,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    delete metadata.prevAlarmDetails;\n}\nreturn details;",
+          "useMessageAlarmData": false,
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    metadata.remove('prevAlarmDetails');\n}\nreturn details;",
+          "overwriteAlarmDetails": false
+        },
+        "additionalInfo": {
+          "description": "Fixed severity WARNING",
+          "layoutX": 1200,
+          "layoutY": 200
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create alarm INDETERMINATE",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "severity": "INDETERMINATE",
+          "alarmType": "${alarmType}",
+          "propagate": false,
+          "scriptLang": "TBEL",
+          "relationTypes": [],
+          "dynamicSeverity": false,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    delete metadata.prevAlarmDetails;\n}\nreturn details;",
+          "useMessageAlarmData": false,
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    metadata.remove('prevAlarmDetails');\n}\nreturn details;",
+          "overwriteAlarmDetails": false
+        },
+        "additionalInfo": {
+          "description": "Fixed severity INDETERMINATE",
+          "layoutX": 1200,
+          "layoutY": 300
+        }
+      },
+      {
+        "type": "org.thingsboard.rule.engine.action.TbCreateAlarmNode",
+        "name": "Create alarm MINOR",
+        "debugSettings": {
+          "failuresEnabled": true,
+          "allEnabled": false,
+          "allEnabledUntil": 0
+        },
+        "singletonMode": false,
+        "queueName": null,
+        "configurationVersion": 0,
+        "configuration": {
+          "severity": "MINOR",
+          "alarmType": "${alarmType}",
+          "propagate": false,
+          "scriptLang": "TBEL",
+          "relationTypes": [],
+          "dynamicSeverity": false,
+          "propagateToOwner": false,
+          "propagateToTenant": false,
+          "alarmDetailsBuildJs": "var details = {};\nif (metadata.prevAlarmDetails) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    delete metadata.prevAlarmDetails;\n}\nreturn details;",
+          "useMessageAlarmData": false,
+          "alarmDetailsBuildTbel": "var details = {};\nif (metadata.prevAlarmDetails != null) {\n    details = JSON.parse(metadata.prevAlarmDetails);\n    metadata.remove('prevAlarmDetails');\n}\nreturn details;",
+          "overwriteAlarmDetails": false
+        },
+        "additionalInfo": {
+          "description": "Fixed severity MINOR",
+          "layoutX": 1200,
+          "layoutY": 400
+        }
+      }
+    ],
+    "connections": [
+      {
+        "fromIndex": 0,
+        "toIndex": 1,
+        "type": "Success"
+      },
+      {
+        "fromIndex": 1,
+        "toIndex": 2,
+        "type": "RAISE"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "Cleared"
+      },
+      {
+        "fromIndex": 2,
+        "toIndex": 3,
+        "type": "False"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 4,
+        "type": "CRITICAL"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 5,
+        "type": "WARNING"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 6,
+        "type": "INDETERMINATE"
+      },
+      {
+        "fromIndex": 3,
+        "toIndex": 7,
+        "type": "MINOR"
+      }
+    ],
+    "ruleChainConnections": null
+  }
+}
