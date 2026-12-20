@@ -12,22 +12,31 @@ Môi trường build: `firmware-environment.md`. Chân của board: `BOARD_PINS.
 4. Hướng dẫn lấy file log
 5. Kiểm thử trên máy tính
 6. Cấu hình và lưu ý
-7. Gateway gửi notification lên CoreIoT
 
 ## 1. Cấu trúc code
 
-    firmware/
-      rid_tx/                 firmware chính (mở rid_tx.ino trong Arduino IDE)
+Toàn bộ lệnh trong tài liệu này chạy từ **thư mục gốc của repo** (thư mục chứa `platformio.ini` và `build_firmware.ps1`, ví dụ `IoT-Asm-main/`):
+
+    <thư mục gốc repo>/
+      rid_tx/                 firmware chính (mở rid_tx/rid_tx.ino trong Arduino IDE)
         rid_tx.ino            nối các module: setup(), loop(), lệnh Serial
-        config.h              mọi hằng số (ID, chân, GPS, nhịp) và kiểm tra lúc biên dịch
+        config.h              mọi hằng số (ID, chân, GPS, WiFi, MQTT, nhịp) và kiểm tra lúc biên dịch
+        partitions.csv        bảng phân vùng 16MB hỗ trợ OTA (ota_0, ota_1, spiffs)
         gps_source.h/.cpp     đọc NMEA qua UART1 bằng TinyGPSPlus, điền UTM_data, home, đồng hồ
         telemetry.h/.cpp      log CSV 1 dòng mỗi giây ra Serial
         flash_log.h/.cpp      ghi cùng log đó vào flash (LittleFS), đọc lại bằng lệnh d
         status_led.h/.cpp     đèn xanh GPIO48, báo trạng thái bằng số lần nháy
+        wifi_manager.h/.cpp   kết nối WiFi STA non-blocking
+        web_server.h/.cpp     Web Server local cổng 80 (/api/status, /api/ota, /api/home)
+        ota_handler.h/.cpp    tải và nạp firmware OTA qua HTTP
         ble_stats.h           khai báo bộ đếm packet BLE (định nghĩa trong thư viện, PATCH #2)
       libraries/              thư viện id_open và utm (đã vá, xem PATCHES.md)
+      gateway/                IoT Gateway trên PC (Python Flask, BLE, Serial, CoreIOT, SQLite)
       test/                   test trên máy tính, không cần board
       tools/                  sketch chẩn đoán và script ghi log (xem tools/README.md)
+      build_firmware.ps1      script PowerShell tự build file .bin OTA và tùy chọn nạp qua USB
+      platformio.ini          cấu hình build/upload bằng PlatformIO (env esp32s3)
+      HUONG_DAN_CHAY_DEMO.md  hướng dẫn chạy demo tổng hợp (T3, T7, T8, T10, T11, T13, T14, N06)
 
 Luồng dữ liệu, mỗi module chỉ làm một việc và chỉ `rid_tx.ino` biết toàn hệ thống:
 
@@ -47,7 +56,7 @@ Luồng dữ liệu, mỗi module chỉ làm một việc và chỉ `rid_tx.ino`
 4. Nếu baud khác 115200 hoặc module chạy 7N1, sửa `GPS_BAUD` và `GPS_UART_7N1` trong `rid_tx/config.h`.
 5. Nạp `rid_tx`. Đèn xanh nháy 2 lần mỗi giây cho đến khi đủ 7 vệ tinh.
 
-Cấu hình Arduino IDE: board ESP32S3 Dev Module, esp32 core 2.0.17, Partition Scheme Default 4MB with spiffs. Chi tiết trong `firmware-environment.md`.
+Cấu hình Arduino IDE: board `ESP32S3 Dev Module`, esp32 core `2.0.17`, Flash Size `16MB`, PSRAM `OPI PSRAM`, Partition Scheme `Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)` (hoặc `Custom` dùng `rid_tx/partitions.csv`). Chi tiết trong `firmware-environment.md`.
 
 ### Build và nạp bằng CLI
 
@@ -119,9 +128,9 @@ Yêu cầu chung: Windows với PowerShell, board nối USB, đã biết số c�
 Dùng khi board đang nối laptop.
 
 1. Đóng Serial Monitor của Arduino IDE.
-2. Chạy:
+2. Chạy từ thư mục gốc của repo (nơi chứa thư mục `tools/`):
 
-        powershell -NoProfile -ExecutionPolicy Bypass -File firmware\tools\capture_log.ps1 -Port COM8 -Count 60 -Out gps.csv
+        powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\capture_log.ps1 -Port COM8 -Count 60 -Out gps.csv
 
    `-Count` là số dòng D cần ghi, `-Out` là file CSV đầu ra. Script in tóm tắt gồm số dòng, utc đầu và cuối, số vệ tinh nhỏ nhất và lớn nhất, khoảng cách giữa các dòng, bộ đếm tx, err và heap.
 
@@ -142,9 +151,9 @@ Các bước:
 1. Trước khi ra hiện trường, không bắt buộc: nối board vào laptop, mở Serial Monitor, gõ `E` để xóa log cũ, rồi rút cáp. Sau lệnh này file đang ghi là `s001.csv`.
 2. Ngoài hiện trường: cắm board vào sạc dự phòng. Mỗi lần cấp nguồn là một file log. Rút cáp khi kết thúc chặng đo.
 3. Khi về: nối board vào laptop. Board khởi động lại và mở thêm một file mới, đây là hành vi bình thường. Có thể gõ `l` trong Serial Monitor để xem danh sách file và dung lượng còn trống.
-4. Đóng Serial Monitor của Arduino IDE, rồi chạy:
+4. Đóng Serial Monitor của Arduino IDE, rồi chạy từ thư mục gốc của repo:
 
-        powershell -NoProfile -ExecutionPolicy Bypass -File firmware\tools\capture_log.ps1 -Port COM8 -Dump -OutDir flash_log
+        powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\capture_log.ps1 -Port COM8 -Dump -OutDir flash_log
 
    Script gửi lệnh `d` một lần, nhận nội dung từng file và lưu vào thư mục `-OutDir`:
 
@@ -163,7 +172,9 @@ Lưu ý:
 
 ## 5. Kiểm thử trên máy tính
 
-    bash firmware/test/run_tests.sh
+Chạy từ thư mục gốc của repo (nơi chứa thư mục `test/`):
+
+    bash ./test/run_tests.sh
 
 Cần g++, gcc và git (lần đầu tải TinyGPSPlus 1.1.0 về `test/.deps/`). Script build và chạy hai chương trình:
 
@@ -183,17 +194,16 @@ Cấu trúc `test/`: `stubs/` (Arduino.h, id_open.h thay cho bản thật và bi
 
 ## 7. Gateway gửi notification lên CoreIoT
 
-### 7.1. Chạy Gateway và cấu hình biến môi trường
-
-Gateway không chứa access token mặc định. Trước khi chạy trong PowerShell, cần đặt access token của device CoreIoT:
+Gateway lưu mỗi notification cùng sự kiện vào bảng SQLite `notification_outbox` trước khi publish lên MQTT telemetry topic `v1/devices/me/telemetry`. Nếu CoreIOT chưa kết nối hoặc publish chưa được xác nhận, Gateway giữ notification ở trạng thái chờ và tự thử lại theo lịch tăng dần (tối đa mỗi 60 giây), kể cả sau khi Gateway khởi động lại. Bốn loại event `HIGH_SPEED_DETECTED`, `HEAP_MEMORY_OVERLOAD`, `STORAGE_FLASH_OVERLOAD` và `DATA_RATE_OVERLOAD` dùng chung giá trị cooldown đặt trong `gateway/config.json` (`event_cooldown_seconds`, mặc định 60 giây); đặt `0` để tắt cooldown. Ngưỡng phát hiện `DATA_RATE_OVERLOAD` cũng chỉnh trong file này qua `data_rate_threshold_per_second` (mặc định 10 gói/giây, đo trên cửa sổ 1 giây). Các loại event khác không bị giới hạn cooldown này. Khởi động lại Gateway sau khi sửa file cấu hình. Dashboard chỉ hiện trạng thái chờ gửi khi notification chưa được gửi. Trong PowerShell, đặt access token của device CoreIOT trước khi chạy gateway:
 
 ```powershell
 $env:COREIOT_TOKEN = "<device access token>"
 python .\gateway\gateway_server.py
 ```
 
-- Mặc định gateway dùng `app.coreiot.io:1883`. Nếu tài khoản dùng broker khác, đặt thêm `COREIOT_HOST` và `COREIOT_PORT`.
-- Có thể cấu hình trước địa chỉ thiết bị và cổng nhận dữ liệu:
+Mặc định gateway dùng `app.coreiot.io:1883`. Có thể đặt thêm `COREIOT_HOST` và `COREIOT_PORT` nếu tài khoản dùng broker khác. Payload sự kiện có các trường `type`, `event`, `event_type`, `severity`, `description`, `timestamp`, `latitude` và `longitude`, cùng `notification_id` để nhận diện lần gửi khi cần chống trùng. Trạng thái **Đã đồng bộ** nghĩa là MQTT broker đã xác nhận publish QoS 1; nếu muốn CoreIOT tạo alarm hoặc gửi push alert/email/Telegram, cần cấu hình Rule Chain và kênh thông báo tương ứng trên nền tảng.
+
+Gateway hiện có giá trị mặc định trong `gateway/gateway_server.py` (ví dụ `ESP32_IP="192.168.1.19"`, `SERIAL_PORT="COM7"`), nhưng bạn nên đặt lại theo đúng máy và mạng của mình trước khi chạy từ thư mục gốc của repo (nơi chứa thư mục `gateway/`):
 
 ```powershell
 $env:ESP32_IP = "192.168.1.11"
@@ -202,40 +212,10 @@ $env:BLE_MODE = "AUTO"
 python .\gateway\gateway_server.py
 ```
 
-- `BLE_MODE=AUTO` bật cả BLE, Wi-Fi và Serial; `BLE_MODE=BLE` chỉ nhận BLE nên không có số vệ tinh và không đọc trạng thái OTA từ API Wi-Fi của ESP32.
-- Khi khởi động, gateway đợi MQTT kết nối tối đa 10 giây rồi mới bật các luồng telemetry. Nếu quá thời gian này broker vẫn chưa kết nối, dashboard vẫn chạy nhưng CoreIoT chưa nhận dữ liệu.
-- Xem trạng thái khởi động, MQTT và nguồn telemetry tại `http://localhost:5000/api/health`.
+`BLE_MODE=AUTO` bật cả BLE, Wi-Fi và Serial; `BLE_MODE=BLE` chỉ nhận BLE nên không có số vệ tinh và không đọc trạng thái OTA từ API Wi-Fi của ESP32. Xem trạng thái khởi động, MQTT và nguồn telemetry tại `http://localhost:5000/api/health`. Sự kiện OTA gửi cả `ota_event`, `ota_notification`, `ota_severity` và các trường sự kiện chuẩn (`event`, `severity`, `description`) để Rule Chain có thể lọc theo `ota_event`.
 
-### 7.2. Cơ chế gửi notification và cooldown
+Có thể kích hoạt OTA từ CoreIoT bằng RPC đến device Gateway: method `trigger_ota`, params tùy chọn `{"url":"https://.../firmware.bin"}`. URL phải được ESP32 truy cập trực tiếp; nếu bỏ `url`, Gateway dùng firmware mới nhất trong `gateway/firmware_bin`. RPC response trả trạng thái Gateway nhận lệnh OTA; tiến trình và kết quả cuối cùng tiếp tục được báo qua telemetry OTA như luồng hiện tại.
 
-- Trước khi publish lên MQTT telemetry topic `v1/devices/me/telemetry`, Gateway lưu từng notification và sự kiện vào bảng SQLite `notification_outbox`.
+Gateway dùng một Home duy nhất từ vị trí base GPS do ESP32 gửi (`base_latitude`, `base_longitude`). Tọa độ Operator/Home quảng bá qua BLE không đặt hoặc ghi đè vị trí này. Nút **Cập nhật Home theo GPS hiện tại của drone** trên Gateway, hoặc RPC `update_home` từ button CoreIoT với params `{}`, yêu cầu ESP32 chốt tọa độ GPS hiện tại làm Home mới. ESP32 cần GPS fix hợp lệ với ít nhất 7 vệ tinh; tọa độ mới được cập nhật trong Gateway và publish lên CoreIoT telemetry.
 
-- Nếu CoreIoT chưa kết nối hoặc publish chưa được xác nhận, Gateway giữ notification ở trạng thái chờ và tự thử lại theo chu kỳ tăng dần (tối đa mỗi 60 giây), kể cả sau khi Gateway khởi động lại. Dashboard chỉ hiện trạng thái chờ gửi khi notification chưa được gửi.
-
-- Payload sự kiện gồm các trường: `type`, `event`, `event_type`, `severity`, `description`, `timestamp`, `latitude`, `longitude`, cùng `notification_id` để chống trùng khi cần.
-
-- Trạng thái `Đã đồng bộ` nghĩa là MQTT broker đã xác nhận publish QoS 1. Muốn CoreIoT tạo alarm hoặc gửi push alert/email/Telegram thì cần cấu hình Rule Chain và kênh thông báo tương ứng trên nền tảng.
-
-- Cấu hình trong `gateway/config.json` (cần khởi động lại Gateway sau khi sửa):
-
-    - `event_cooldown_seconds` (mặc định 60 giây, đặt `0` để tắt): cooldown dùng chung cho 4 loại event `HIGH_SPEED_DETECTED`, `HEAP_MEMORY_OVERLOAD`, `STORAGE_FLASH_OVERLOAD` và `DATA_RATE_OVERLOAD`. Các loại event khác không bị giới hạn này.
-
-    - `data_rate_threshold_per_second` (mặc định 10 gói/giây, đo trên cửa sổ 1 giây): ngưỡng phát hiện `DATA_RATE_OVERLOAD`.
-
-### 7.3. Kích hoạt OTA từ CoreIoT (RPC)
-
-- Gửi RPC đến device Gateway với method `trigger_ota`, params tùy chọn `{"url":"https://.../firmware.bin"}`.
-
-- URL phải truy cập trực tiếp được từ ESP32; nếu bỏ trống `url`, Gateway dùng firmware mới nhất trong `gateway/firmware_bin`.
-
-- Phản hồi RPC trả về trạng thái Gateway đã nhận lệnh; tiến trình và kết quả cuối cùng vẫn báo qua telemetry OTA như luồng hiện tại.
-
-- Sự kiện OTA gửi kèm cả `ota_event`, `ota_notification`, `ota_severity` lẫn các trường chuẩn (`event`, `severity`, `description`) để Rule Chain lọc theo `ota_event`.
-
-### 7.4. Cập nhật vị trí Home
-
-- Gateway dùng một Home duy nhất lấy từ vị trí base GPS do ESP32 gửi (`base_latitude`, `base_longitude`). Tọa độ Operator/Home quảng bá qua BLE không đặt hoặc ghi đè vị trí này.
-
-- Bấm nút `Cập nhật Home theo GPS hiện tại của drone` trên Gateway, hoặc gửi RPC `update_home` với params `{}` từ button CoreIoT, để yêu cầu ESP32 chốt tọa độ GPS hiện tại làm Home mới.
-
-- ESP32 cần GPS fix hợp lệ với ít nhất 7 vệ tinh; tọa độ mới sẽ được cập nhật trong Gateway và publish lên CoreIoT telemetry.
+Khi khởi động, gateway đợi MQTT kết nối tối đa 10 giây rồi mới bật các luồng telemetry. Nếu broker chưa kết nối sau thời gian này, dashboard vẫn chạy nhưng CoreIoT sẽ chưa nhận dữ liệu; kiểm tra trạng thái tại `/api/health`.
