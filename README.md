@@ -12,6 +12,7 @@ Môi trường build: `firmware-environment.md`. Chân của board: `BOARD_PINS.
 4. Hướng dẫn lấy file log
 5. Kiểm thử trên máy tính
 6. Cấu hình và lưu ý
+7. Gateway gửi notification lên CoreIoT
 
 ## 1. Cấu trúc code
 
@@ -182,16 +183,17 @@ Cấu trúc `test/`: `stubs/` (Arduino.h, id_open.h thay cho bản thật và bi
 
 ## 7. Gateway gửi notification lên CoreIoT
 
-Gateway lưu mỗi notification cùng sự kiện vào bảng SQLite `notification_outbox` trước khi publish lên MQTT telemetry topic `v1/devices/me/telemetry`. Nếu CoreIOT chưa kết nối hoặc publish chưa được xác nhận, Gateway giữ notification ở trạng thái chờ và tự thử lại theo lịch tăng dần (tối đa mỗi 60 giây), kể cả sau khi Gateway khởi động lại. Bốn loại event `HIGH_SPEED_DETECTED`, `HEAP_MEMORY_OVERLOAD`, `STORAGE_FLASH_OVERLOAD` và `DATA_RATE_OVERLOAD` dùng chung giá trị cooldown đặt trong `gateway/config.json` (`event_cooldown_seconds`, mặc định 60 giây); đặt `0` để tắt cooldown. Ngưỡng phát hiện `DATA_RATE_OVERLOAD` cũng chỉnh trong file này qua `data_rate_threshold_per_second` (mặc định 10 gói/giây, đo trên cửa sổ 1 giây). Các loại event khác không bị giới hạn cooldown này. Khởi động lại Gateway sau khi sửa file cấu hình. Dashboard chỉ hiện trạng thái chờ gửi khi notification chưa được gửi. Trong PowerShell, đặt access token của device CoreIOT trước khi chạy gateway:
+### 7.1. Chạy Gateway và cấu hình biến môi trường
+
+Gateway không chứa access token mặc định. Trước khi chạy trong PowerShell, cần đặt access token của device CoreIoT:
 
 ```powershell
 $env:COREIOT_TOKEN = "<device access token>"
 python .\gateway\gateway_server.py
 ```
 
-Mặc định gateway dùng `app.coreiot.io:1883`. Có thể đặt thêm `COREIOT_HOST` và `COREIOT_PORT` nếu tài khoản dùng broker khác. Payload sự kiện có các trường `type`, `event`, `event_type`, `severity`, `description`, `timestamp`, `latitude` và `longitude`, cùng `notification_id` để nhận diện lần gửi khi cần chống trùng. Trạng thái **Đã đồng bộ** nghĩa là MQTT broker đã xác nhận publish QoS 1; nếu muốn CoreIOT tạo alarm hoặc gửi push alert/email/Telegram, cần cấu hình Rule Chain và kênh thông báo tương ứng trên nền tảng.
-
-Gateway không chứa access token mặc định. Có thể cấu hình các địa chỉ thiết bị/cổng nhận dữ liệu trước khi chạy:
+- Mặc định gateway dùng `app.coreiot.io:1883`. Nếu tài khoản dùng broker khác, đặt thêm `COREIOT_HOST` và `COREIOT_PORT`.
+- Có thể cấu hình trước địa chỉ thiết bị và cổng nhận dữ liệu:
 
 ```powershell
 $env:ESP32_IP = "192.168.1.11"
@@ -200,10 +202,40 @@ $env:BLE_MODE = "AUTO"
 python .\gateway\gateway_server.py
 ```
 
-`BLE_MODE=AUTO` bật cả BLE, Wi-Fi và Serial; `BLE_MODE=BLE` chỉ nhận BLE nên không có số vệ tinh và không đọc trạng thái OTA từ API Wi-Fi của ESP32. Xem trạng thái khởi động, MQTT và nguồn telemetry tại `http://localhost:5000/api/health`. Sự kiện OTA gửi cả `ota_event`, `ota_notification`, `ota_severity` và các trường sự kiện chuẩn (`event`, `severity`, `description`) để Rule Chain có thể lọc theo `ota_event`.
+- `BLE_MODE=AUTO` bật cả BLE, Wi-Fi và Serial; `BLE_MODE=BLE` chỉ nhận BLE nên không có số vệ tinh và không đọc trạng thái OTA từ API Wi-Fi của ESP32.
+- Khi khởi động, gateway đợi MQTT kết nối tối đa 10 giây rồi mới bật các luồng telemetry. Nếu quá thời gian này broker vẫn chưa kết nối, dashboard vẫn chạy nhưng CoreIoT chưa nhận dữ liệu.
+- Xem trạng thái khởi động, MQTT và nguồn telemetry tại `http://localhost:5000/api/health`.
 
-Có thể kích hoạt OTA từ CoreIoT bằng RPC đến device Gateway: method `trigger_ota`, params tùy chọn `{"url":"https://.../firmware.bin"}`. URL phải được ESP32 truy cập trực tiếp; nếu bỏ `url`, Gateway dùng firmware mới nhất trong `gateway/firmware_bin`. RPC response trả trạng thái Gateway nhận lệnh OTA; tiến trình và kết quả cuối cùng tiếp tục được báo qua telemetry OTA như luồng hiện tại.
+### 7.2. Cơ chế gửi notification và cooldown
 
-Gateway dùng một Home duy nhất từ vị trí base GPS do ESP32 gửi (`base_latitude`, `base_longitude`). Tọa độ Operator/Home quảng bá qua BLE không đặt hoặc ghi đè vị trí này. Nút **Cập nhật Home theo GPS hiện tại của drone** trên Gateway, hoặc RPC `update_home` từ button CoreIoT với params `{}`, yêu cầu ESP32 chốt tọa độ GPS hiện tại làm Home mới. ESP32 cần GPS fix hợp lệ với ít nhất 7 vệ tinh; tọa độ mới được cập nhật trong Gateway và publish lên CoreIoT telemetry.
+- Trước khi publish lên MQTT telemetry topic `v1/devices/me/telemetry`, Gateway lưu từng notification và sự kiện vào bảng SQLite `notification_outbox`.
 
-Khi khởi động, gateway đợi MQTT kết nối tối đa 10 giây rồi mới bật các luồng telemetry. Nếu broker chưa kết nối sau thời gian này, dashboard vẫn chạy nhưng CoreIoT sẽ chưa nhận dữ liệu; kiểm tra trạng thái tại `/api/health`.
+- Nếu CoreIoT chưa kết nối hoặc publish chưa được xác nhận, Gateway giữ notification ở trạng thái chờ và tự thử lại theo chu kỳ tăng dần (tối đa mỗi 60 giây), kể cả sau khi Gateway khởi động lại. Dashboard chỉ hiện trạng thái chờ gửi khi notification chưa được gửi.
+
+- Payload sự kiện gồm các trường: `type`, `event`, `event_type`, `severity`, `description`, `timestamp`, `latitude`, `longitude`, cùng `notification_id` để chống trùng khi cần.
+
+- Trạng thái `Đã đồng bộ` nghĩa là MQTT broker đã xác nhận publish QoS 1. Muốn CoreIoT tạo alarm hoặc gửi push alert/email/Telegram thì cần cấu hình Rule Chain và kênh thông báo tương ứng trên nền tảng.
+
+- Cấu hình trong `gateway/config.json` (cần khởi động lại Gateway sau khi sửa):
+
+    - `event_cooldown_seconds` (mặc định 60 giây, đặt `0` để tắt): cooldown dùng chung cho 4 loại event `HIGH_SPEED_DETECTED`, `HEAP_MEMORY_OVERLOAD`, `STORAGE_FLASH_OVERLOAD` và `DATA_RATE_OVERLOAD`. Các loại event khác không bị giới hạn này.
+
+    - `data_rate_threshold_per_second` (mặc định 10 gói/giây, đo trên cửa sổ 1 giây): ngưỡng phát hiện `DATA_RATE_OVERLOAD`.
+
+### 7.3. Kích hoạt OTA từ CoreIoT (RPC)
+
+- Gửi RPC đến device Gateway với method `trigger_ota`, params tùy chọn `{"url":"https://.../firmware.bin"}`.
+
+- URL phải truy cập trực tiếp được từ ESP32; nếu bỏ trống `url`, Gateway dùng firmware mới nhất trong `gateway/firmware_bin`.
+
+- Phản hồi RPC trả về trạng thái Gateway đã nhận lệnh; tiến trình và kết quả cuối cùng vẫn báo qua telemetry OTA như luồng hiện tại.
+
+- Sự kiện OTA gửi kèm cả `ota_event`, `ota_notification`, `ota_severity` lẫn các trường chuẩn (`event`, `severity`, `description`) để Rule Chain lọc theo `ota_event`.
+
+### 7.4. Cập nhật vị trí Home
+
+- Gateway dùng một Home duy nhất lấy từ vị trí base GPS do ESP32 gửi (`base_latitude`, `base_longitude`). Tọa độ Operator/Home quảng bá qua BLE không đặt hoặc ghi đè vị trí này.
+
+- Bấm nút `Cập nhật Home theo GPS hiện tại của drone` trên Gateway, hoặc gửi RPC `update_home` với params `{}` từ button CoreIoT, để yêu cầu ESP32 chốt tọa độ GPS hiện tại làm Home mới.
+
+- ESP32 cần GPS fix hợp lệ với ít nhất 7 vệ tinh; tọa độ mới sẽ được cập nhật trong Gateway và publish lên CoreIoT telemetry.
