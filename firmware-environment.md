@@ -6,9 +6,9 @@
 - Goi OhStem 3.1.3: chi dung de tra ten chan, khong dung de build firmware chinh
 - Board: ESP32S3 Dev Module
 - Tools: USB CDC On Boot = Enabled, USB Mode = Hardware CDC and JTAG, Flash Size = 16MB, PSRAM = OPI PSRAM, Upload Speed = 921600 (115200 neu loi)
-- Partition Scheme: Default 4MB with spiffs (log flash dung phan vung spiffs 1.375 MB). Scheme khong co spiffs/ffat (vd No FS) thi firmware van chay nhung khong ghi log vao flash
+- Partition Scheme: `Minimal SPIFFS (1.9MB APP with OTA/190KB SPIFFS)` (khi dùng `build_firmware.ps1`) hoặc `Custom` theo `rid_tx/partitions.csv` (khi dùng PlatformIO, gồm `ota_0`, `ota_1` và `spiffs` cho LittleFS). Scheme không có `spiffs`/`ffat` (vd `No FS`) thì firmware vẫn chạy nhưng không ghi log vào flash.
 - Nap code: neu khong ket noi duoc, giu BOOT, bam RESET, tha RESET, tha BOOT, roi Upload
-- Sketchbook location: <repo>\firmware
+- Sketchbook location: `<thư mục gốc repo>` (ví dụ `...\IoT-Asm-main`, nơi chứa thư mục `libraries/` và `rid_tx/`)
 
 ## lib_test (Phan B)
 
@@ -23,5 +23,5 @@
 
 - Thu vien them: TinyGPSPlus (Mikal Hart) 1.1.0, cai bang Arduino IDE > Library Manager.
 - GPS: M5Stack GPS/BDS Unit v1.1 (AT6668), UART 115200 8N1, NMEA 0183, Serial1 = GPIO6 (RX) / GPIO7 (TX)
-- Test tren may tinh: `bash firmware/test/run_tests.sh` (can g++, gcc, git; khong can board)
+- Test tren may tinh (chạy từ thư mục gốc repo, nơi chứa thư mục `test/`): `bash ./test/run_tests.sh` (can g++, gcc, git; khong can board)
 - Log trong flash: thu vien LittleFS co san trong core esp32 2.0.17, khong cai them
